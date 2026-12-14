@@ -21,7 +21,7 @@ VIZORA is a static storefront for personalised acrylic decor. It is built with p
 
 ## Checkout order records
 
-Checkout collects a mobile number, address, and payment preference in three steps, then prepares the order in WhatsApp. No password, OTP, or discount code is requested. Cloudflare Pages Functions record the order reference, phone number, status, and total in D1. Follow [`CLOUDFLARE_ORDER_SETUP.md`](CLOUDFLARE_ORDER_SETUP.md) for the database setup and order status steps.
+Checkout verifies the customer's Gmail address using a one-time email code, collects delivery details and payment preference, then prepares the order in WhatsApp. Cloudflare Pages Functions save the verified order in D1. Follow [`CLOUDFLARE_ORDER_SETUP.md`](CLOUDFLARE_ORDER_SETUP.md) to configure free Resend delivery, apply the D1 migration, and set Cloudflare secrets.
 
 ## Preview locally
 

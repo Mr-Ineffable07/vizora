@@ -374,6 +374,9 @@
     const panel = document.querySelector("#checkout-panel");
     const form = document.querySelector("#checkout-form");
     const phoneField = form.elements.phone;
+    const emailField = form.elements.email;
+    const emailCodeField = form.elements.emailCode;
+    const emailCodeEntry = document.querySelector("#email-code-entry");
     const nameField = form.elements.name;
     const addressFields = [
       form.elements.postalCode,
@@ -388,6 +391,7 @@
     const stepPanes = [...form.querySelectorAll("[data-checkout-pane]")];
     const stepIndicators = [...document.querySelectorAll("[data-step-indicator]")];
     let currentStep = "login";
+    let authenticatedEmail = "";
     form.noValidate = true;
 
     function setStatus(message, isError = false) {
@@ -418,11 +422,40 @@
         else indicator.removeAttribute("aria-current");
       });
     }
-    function continueToAddress() {
-      if (!phoneField.reportValidity()) return;
-      setStatus("");
-      setStep("address");
-      nameField.focus();
+    async function sendEmailCode() {
+      if (!emailField.reportValidity()) return;
+      const button = document.querySelector("#send-email-code");
+      button.disabled = true;
+      setStatus("Sending your code…");
+      try {
+        const result = await postJson("/api/auth/send-code", { email: emailField.value });
+        emailField.value = result.email;
+        emailCodeEntry.hidden = false;
+        emailCodeField.required = true;
+        setStatus(`Code sent to ${result.email}. It expires in 10 minutes.`);
+        emailCodeField.focus();
+      } catch (error) {
+        setStatus(error.message, true);
+      } finally {
+        button.disabled = false;
+      }
+    }
+    async function verifyEmailCode() {
+      if (!emailField.reportValidity() || !emailCodeField.reportValidity()) return;
+      const button = document.querySelector("#verify-email-code");
+      button.disabled = true;
+      setStatus("Verifying your code…");
+      try {
+        const result = await postJson("/api/auth/verify-code", { email: emailField.value, code: emailCodeField.value });
+        authenticatedEmail = result.email;
+        setStatus("Email verified.");
+        setStep("address");
+        nameField.focus();
+      } catch (error) {
+        setStatus(error.message, true);
+      } finally {
+        button.disabled = false;
+      }
     }
     function continueToPayment() {
       if (!nameField.reportValidity()) return;
@@ -465,13 +498,27 @@
 
     refresh();
     setStep("login");
-    document.querySelector("#continue-to-address").addEventListener("click", continueToAddress);
+    document.querySelector("#send-email-code").addEventListener("click", () => {
+      if (authenticatedEmail) {
+        setStatus("");
+        setStep("address");
+        nameField.focus();
+      } else sendEmailCode();
+    });
+    document.querySelector("#verify-email-code").addEventListener("click", verifyEmailCode);
+    document.querySelector("#resend-email-code").addEventListener("click", sendEmailCode);
+    fetch("/api/auth/session", { credentials: "same-origin" }).then((response) => response.json()).then((result) => {
+      if (!result.email) return;
+      authenticatedEmail = result.email;
+      emailField.value = result.email;
+      document.querySelector("#send-email-code").textContent = `Continue as ${result.email}`;
+    }).catch(() => {});
     document.querySelector("#continue-to-payment").addEventListener("click", continueToPayment);
     document.querySelector("#back-to-login").addEventListener("click", () => setStep("login"));
     document.querySelector("#back-to-address").addEventListener("click", () => setStep("address"));
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
-      if (currentStep === "login") return continueToAddress();
+      if (currentStep === "login") return authenticatedEmail ? document.querySelector("#send-email-code").click() : sendEmailCode();
       if (currentStep === "address") return continueToPayment();
       if (!phoneField.checkValidity()) {
         setStep("login");
@@ -517,7 +564,7 @@
           const name = `${item.name}${item.variantLabel ? ` - ${item.variantLabel}` : ""}`;
           return `• ${name} × ${item.quantity}${item.note ? ` (Personalisation: ${item.note})` : ""} — ${currency(item.lineTotal)}`;
         }).join("\n");
-        const message = `Hi VIZORA! I'd like to place an order.\n\nOrder reference: ${order.orderId}\n${details}\n\nSubtotal: ${currency(order.subtotal)}\nTotal before shipping: ${currency(order.total)}\nPayment preference: ${customer.get("paymentMethod")}\n\nName: ${customer.get("name")}\nPhone: ${order.phone}\nDelivery address:\n${address}\n\nPlease confirm my order, shipping, and payment details.`;
+        const message = `Hi VIZORA! I'd like to place an order.\n\nOrder reference: ${order.orderId}\n${details}\n\nSubtotal: ${currency(order.subtotal)}\nTotal before shipping: ${currency(order.total)}\nPayment preference: ${customer.get("paymentMethod")}\n\nName: ${customer.get("name")}\nEmail: ${authenticatedEmail}\nPhone: ${order.phone}\nDelivery address:\n${address}\n\nPlease confirm my order, shipping, and payment details.`;
         whatsappWindow.location.href = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
       } catch (error) {
         whatsappWindow.close();

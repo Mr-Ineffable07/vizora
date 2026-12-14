@@ -1,4 +1,5 @@
 import { json, normalizePhone, readJson, requireJsonPost } from "../../lib/cloudflare-checkout.js";
+import { currentEmail } from "../../lib/email-auth.js";
 import { PRODUCT_CATALOG } from "../../lib/product-catalog.js";
 
 const productsById = new Map(PRODUCT_CATALOG.map((product) => [product.id, product]));
@@ -6,6 +7,8 @@ const productsById = new Map(PRODUCT_CATALOG.map((product) => [product.id, produ
 export async function onRequest({ request, env }) {
   if (!requireJsonPost(request)) return json({ error: "Use a same-origin JSON request." }, 405);
   if (!env.DB) return json({ error: "Checkout is not configured yet." }, 503);
+  const email = await currentEmail(request, env);
+  if (!email) return json({ error: "Verify your Gmail address before placing this order." }, 401);
   let body;
   try { body = await readJson(request, 8000); } catch { return json({ error: "Invalid order request." }, 400); }
 
@@ -50,14 +53,14 @@ export async function onRequest({ request, env }) {
   })));
   try {
     try {
-      await env.DB.prepare(`INSERT INTO orders (id, phone_e164, status, subtotal_rupees, total_rupees, items_json, created_at)
-        VALUES (?, ?, 'pending', ?, ?, ?, ?)`)
-        .bind(id, phone, subtotal, subtotal, savedItems, now).run();
+      await env.DB.prepare(`INSERT INTO orders (id, phone_e164, email, status, subtotal_rupees, total_rupees, items_json, created_at)
+        VALUES (?, ?, ?, 'pending', ?, ?, ?, ?)`)
+        .bind(id, phone, email, subtotal, subtotal, savedItems, now).run();
     } catch (error) {
       if (!/(?:no such column|no column named).*items_json/i.test(error.message || "")) throw error;
-      await env.DB.prepare(`INSERT INTO orders (id, phone_e164, status, subtotal_rupees, total_rupees, created_at)
-        VALUES (?, ?, 'pending', ?, ?, ?)`)
-        .bind(id, phone, subtotal, subtotal, now).run();
+      await env.DB.prepare(`INSERT INTO orders (id, phone_e164, email, status, subtotal_rupees, total_rupees, created_at)
+        VALUES (?, ?, ?, 'pending', ?, ?, ?, ?)`)
+        .bind(id, phone, email, subtotal, subtotal, now).run();
     }
   } catch (error) {
     console.error("Order record failed", error.message);
