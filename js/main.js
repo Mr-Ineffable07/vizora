@@ -52,10 +52,7 @@
       cart.push(item);
     }
     saveCart(cart);
-    const original = button.innerHTML;
-    button.innerHTML = "Added to your bag <span aria-hidden=\"true\">✓</span>";
-    button.classList.add("is-added");
-    window.setTimeout(() => { button.innerHTML = original; button.classList.remove("is-added"); }, 1400);
+    window.location.assign("cart.html");
   }
   function renderHomeCategories() {
     const container = document.querySelector("#home-categories");
@@ -370,6 +367,17 @@
   function renderCart() {
     const container = document.querySelector("#cart-items");
     if (!container) return;
+    const cartLayout = container.closest(".cart-layout");
+    let recommendations = document.querySelector("#cart-recommendations");
+    if (!recommendations && cartLayout) {
+      recommendations = document.createElement("section");
+      recommendations.className = "cart-recommendations section-pad";
+      recommendations.id = "cart-recommendations";
+      recommendations.setAttribute("aria-labelledby", "cart-recommendations-title");
+      recommendations.innerHTML = '<div class="section-heading"><div><p class="eyebrow">A FEW MORE FAVOURITES</p><h2 id="cart-recommendations-title">You may also <em>like.</em></h2></div><a class="text-link" href="shop.html">Explore all <span aria-hidden="true">→</span></a></div><div class="product-grid" id="cart-recommendation-grid"></div>';
+      cartLayout.insertAdjacentElement("afterend", recommendations);
+    }
+    const recommendationGrid = recommendations?.querySelector("#cart-recommendation-grid");
     const empty = document.querySelector("#cart-empty");
     const panel = document.querySelector("#checkout-panel");
     const form = document.querySelector("#checkout-form");
@@ -473,6 +481,16 @@
       totalValue.textContent = currency(subtotal);
       empty.hidden = validItems.length > 0;
       panel.hidden = validItems.length === 0;
+      if (recommendationGrid) {
+        const inCart = new Set(validItems.map((item) => item.product.id));
+        const preferredCategory = validItems[0]?.product.categoryId;
+        const available = products.filter((product) => !inCart.has(product.id));
+        const suggestions = [
+          ...available.filter((product) => preferredCategory && product.categoryId === preferredCategory),
+          ...available.filter((product) => !preferredCategory || product.categoryId !== preferredCategory),
+        ].slice(0, 4);
+        renderCards(recommendationGrid, suggestions);
+      }
       container.innerHTML = validItems.map(({ product, quantity, index, note, variantLabel, variantPrice, variantImage, variantId }) => {
         const unitPrice = variantPrice ?? product.price;
         const displayName = `${product.name}${variantLabel ? ` - ${variantLabel}` : ""}`;
